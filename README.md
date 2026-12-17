@@ -65,9 +65,31 @@ dst MAC (6) | src MAC (6) | length (2, MSB first) | payload (length bytes)
 
 - `length` must equal the payload byte count. It is not an EtherType.
 - Padding and FCS are added by the MAC.
-- Frames must be committed at least 80 ns apart.
 
 RX delivers the frame from the destination MAC onwards, **including** any padding and the 4 FCS bytes.
+
+### Commit handshake timing
+
+Each `frame_fifo` publishes completed frames from the write clock domain (`wr_clk`)
+to the read clock domain (`rd_clk`) with a two-phase (toggle) handshake. The commit
+pointer is multi-bit, so it cannot use Gray-coded pointer synchronization. Instead it
+is held stable while a toggle crosses a 2-FF synchronizer, and the read side captures
+it on the toggle edge. The acknowledge returns the same way.
+
+| Quantity | `wr_clk` cycles(max) | `rd_clk` cycles (max) |
+|----------|-----------------|-----------------|
+| Frame visible to the reader (last byte written to `empty` low) | 1 | 4 |
+| One full handshake (publish to next possible publish) | 3 | 4 |
+
+Figures above are worst-case bounds, including up to one cycle of clock-alignment
+uncertainty at each synchronizer.
+
+
+A frame that ends while a handshake is in flight is not lost. The next publish
+carries the latest frame boundary, so it covers all frames completed in the meantime.
+There is therefore no minimum spacing between frame commits, and the design does not
+depend on the clock ratio. End-to-end latency is dominated by store-and-forward
+buffering, not by this handshake.
 
 ## Getting started
 
@@ -110,7 +132,7 @@ There is no testbench for `eth_mac_top`, `mdio_master` or `clk_rst`.
 
 ## future work
 
-- Wraping this module in AXI4-Lite.
+- Wrapping this module in AXI4-Lite.
 - Package it as a reusable Vivado IP for use in IP Integrator block designs.
 
 ## Author
