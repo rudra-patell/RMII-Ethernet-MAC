@@ -143,7 +143,7 @@ module frame_fifo #(
                 boundary_ptr <= wr_ptr_next;
 
             // publish when idle and something new is waiting
-            if (commit_req == s_commit_ack_d && boundary_ptr != commit_ptr) begin
+            if (commit_req == s_commit_ack && boundary_ptr != commit_ptr) begin
                 commit_ptr <= boundary_ptr;
                 commit_req <= ~commit_req;
             end
