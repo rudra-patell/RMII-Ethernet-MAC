@@ -1,0 +1,17 @@
+# Vivado
+build/
+.Xil/
+*.jou
+*.log
+*.pb
+*.wdb
+*.wcfg
+*.str
+xsim.dir/
+usage_statistics_webtalk.*
+
+# Other simulators
+obj_dir/
+*.vcd
+*.fst
+*.vvp
