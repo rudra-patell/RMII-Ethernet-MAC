@@ -60,7 +60,9 @@ module frame_fifo #(
 
     reg[ADDR_WIDTH:0] temp1, s_gray_rd_ptr;  // safely 2 flop synconier outputs
     reg temp2, temp3, s_commit_req, s_commit_req_d, s_commit_ack, s_commit_ack_d;
-    reg[ADDR_WIDTH:0] s_commit_ptr, s_commit_ptr_next;
+    reg[ADDR_WIDTH:0] rd_commit_ptr, s_commit_ptr_next;
+    reg [ADDR_WIDTH:0] boundary_ptr;   // end of last good frame for commit pointer handshake 
+
 
     always @(posedge wr_clk, posedge rst) begin   // 2 flip-flop syncronizer for write domain
         if (rst) begin
@@ -102,13 +104,13 @@ module frame_fifo #(
     wire rd_fire = rd_en && !empty;
 
     always @(*) begin                        // pointer update logic (combinaitonal)
-        wr_ptr_next = bad ? commit_ptr : wr_ptr + wr_fire;    // if error then revert to commit pointer
+        wr_ptr_next = bad ? boundary_ptr : wr_ptr + wr_fire;   // if error then revert to boundary pointer
         gray_wr_ptr_next = wr_ptr_next ^ (wr_ptr_next >> 1);
 
         rd_ptr_next = rd_ptr + rd_fire;
         gray_rd_ptr_next = rd_ptr_next ^ (rd_ptr_next >> 1);
 
-        s_commit_ptr_next = (s_commit_req != s_commit_req_d) ? commit_ptr : s_commit_ptr;
+        s_commit_ptr_next = (s_commit_req == s_commit_req_d) ? commit_ptr : rd_commit_ptr;
     end
 
 
@@ -127,6 +129,7 @@ module frame_fifo #(
             wr_ptr <= 0;
             commit_ptr <= 0;
             commit_req <= 0;
+            boundary_ptr <= 0;
             drop <= 0;
             overflow <= 0;
         end
@@ -136,13 +139,13 @@ module frame_fifo #(
             drop <= bad && !wr_last;
             overflow <= overrun;
 
-             if (wr_fire && wr_last) begin
+            if (wr_fire && wr_last)
+                boundary_ptr <= wr_ptr_next;
 
-                commit_ptr <= wr_ptr_next;
-
-                if (commit_req == s_commit_ack_d) begin
-                    commit_req <= ~commit_req;
-                end
+            // publish when idle and something new is waiting
+            if (commit_req == s_commit_ack_d && boundary_ptr != commit_ptr) begin
+                commit_ptr <= boundary_ptr;
+                commit_req <= ~commit_req;
             end
             
             // for full we compare gray_wr_next = gray_rd with 2-MSB of gray_rd fliped
@@ -157,14 +160,14 @@ module frame_fifo #(
             rd_ptr <= 0;
             gray_rd_ptr <= 0;
             commit_ack <= 0;
-            s_commit_ptr <= 0;
+            rd_commit_ptr <= 0;
             rd_valid <= 0;
         end
 
         else begin
             rd_ptr <= rd_ptr_next;
             gray_rd_ptr <= gray_rd_ptr_next;
-            s_commit_ptr <= s_commit_ptr_next;
+            rd_commit_ptr <= s_commit_ptr_next;
             if (s_commit_req != s_commit_req_d) commit_ack <= ~commit_ack;
             rd_valid <= (rd_ptr_next != s_commit_ptr_next);
 
